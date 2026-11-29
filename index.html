@@ -629,7 +629,10 @@ async function laserTrennen() {
 function laserDialog() {
   const ja = (v) => (v ? 'ja' : 'nein'), hatB = 'bluetooth' in navigator, hatS = 'serial' in navigator;
   dialog('<h2>Laser Bosch GLM 50 C</h2><p class="klein">Sichere Verbindung: ' + ja(window.isSecureContext) + ' · Web Bluetooth: ' + ja(hatB) + ' · Web Serial: ' + ja(hatS) + '</p>' +
-    (hatB || hatS ? '' : '<p>So wie die Seite hier geöffnet ist, gibt der Browser kein Bluetooth frei. Maße lassen sich von Hand eintragen. Für den Laser muss die Seite über https oder localhost laufen.</p>') +
+    (hatB || hatS ? '' : window.isSecureContext
+      ? '<p>Dieser Browser kann kein Bluetooth für Webseiten. Bitte die Seite in Google Chrome öffnen (Android oder Windows). Maße lassen sich hier von Hand eintragen.</p>'
+      : '<p>So wie die Seite hier geöffnet ist, gibt der Browser kein Bluetooth frei. Maße lassen sich von Hand eintragen. Für den Laser muss die Seite über https oder localhost laufen.</p>') +
+    '<p class="klein">' + esc(navigator.userAgent) + '</p>' +
     '<button data-a="ble"' + (hatB ? '' : ' disabled') + '>Verbinden (BLE)</button><button data-a="ser"' + (hatS ? '' : ' disabled') + '>Verbinden (seriell)</button>' +
     '<button class="zweit" data-a="lmess">Messung auslösen</button><button class="zweit" data-a="ltrenn">Trennen</button><button class="zweit" data-a="probe">Probewert 1234 mm</button>' +
     '<pre id="llog">' + esc(laser.log.join('\n')) + '</pre><button class="zweit" data-a="lkopie">Protokoll kopieren</button><button data-a="dzu">Schließen</button>');
