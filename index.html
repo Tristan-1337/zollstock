@@ -620,7 +620,8 @@ async function serVerbinden() {
 async function serSende(bytes, wozu) { try { const w = laser.port.writable.getWriter(); await w.write(Uint8Array.from(bytes)); w.releaseLock(); llog('SERIELL -> ' + hex(bytes) + ' (' + wozu + ')'); } catch (e) { llog('SERIELL Schreibfehler: ' + e.message); } }
 async function laserMessen() {
   if (laser.weg === 'ser') return serSende(BEFEHL.messenClassic, 'Messung auslösen');
-  if (laser.weg === 'ble') { await bleSende(BEFEHL.messenBle, 'Auslösen 1'); await new Promise((r) => setTimeout(r, 700)); await bleSende(BEFEHL.messenBle2, 'Auslösen 2'); await new Promise((r) => setTimeout(r, 700)); await bleSende(BEFEHL.messenBle2, 'Auslösen 2, zweites Mal'); }
+  // Test 29.11.2026 mit GLM 50 C (alt): C0 40 01 00 FA löst eine Messung aus, Antwort 00 04 + uint32 x 0,05 mm.
+  if (laser.weg === 'ble') await bleSende(BEFEHL.messenBle, 'Messung auslösen');
 }
 async function laserTrennen() {
   try { if (laser.geraet && laser.geraet.gatt.connected) laser.geraet.gatt.disconnect(); if (laser.leser) await laser.leser.cancel(); if (laser.port) { await laser.port.close(); laser.port = null; llog('SERIELL: getrennt'); } } catch (e) { llog('Trennfehler: ' + e.message); }
