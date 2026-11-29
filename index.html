@@ -4,15 +4,18 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>Zollstock</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#1A2B3C">
+<link rel="icon" href="icon-192.png">
 <style>
-  :root { --blau:#1A2B3C; --text:#1F1F1F; --bg:#F7F8F9; --karte:#fff; --grau:#6B7280; --rand:#D5D9DE; --rot:#B3261E; --mass:#B3261E; --dia:#1F5FA8; }
+  :root { --blau:#1A2B3C; --text:#1F1F1F; --bg:#F7F8F9; --karte:#fff; --grau:#6B7280; --rand:#D5D9DE; --rot:#B3261E; }
   * { box-sizing:border-box; }
   html, body { height:100%; }
   body { margin:0; background:var(--bg); color:var(--text); font:16px/1.4 Calibri, "Segoe UI", system-ui, sans-serif; overscroll-behavior:none; }
   #app { height:100dvh; display:flex; flex-direction:column; }
-  header { background:var(--blau); color:#fff; padding:10px 12px; display:flex; align-items:center; gap:10px; flex:none; }
-  header h1 { font-size:1.25rem; margin:0; flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  header button { background:transparent; color:#fff; border:1px solid rgba(255,255,255,.5); padding:8px 12px; margin:0; }
+  header { background:var(--blau); color:#fff; padding:8px 10px; display:flex; align-items:center; gap:6px; flex:none; }
+  header h1 { font-size:1.2rem; margin:0; flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  header button { background:transparent; color:#fff; border:1px solid rgba(255,255,255,.5); padding:8px 10px; margin:0; white-space:nowrap; }
   main { flex:1; overflow:auto; padding:12px; }
   h2 { font-size:1.05rem; margin:18px 0 8px; color:var(--blau); }
   button { font:inherit; padding:11px 14px; margin:3px 4px 3px 0; border:1px solid var(--blau); background:var(--blau); color:#fff; border-radius:4px; }
@@ -25,21 +28,27 @@
   .zeile { display:flex; align-items:center; justify-content:space-between; gap:10px; }
   .klein { color:var(--grau); font-size:.9rem; }
   .warn { background:#FFF4D6; border-bottom:1px solid #E0C36A; padding:8px 12px; font-size:.9rem; flex:none; }
+  .punkt { display:inline-block; width:10px; height:10px; border-radius:50%; background:#8A929B; margin-left:5px; }
+  .punkt.an { background:#3FBF6B; }
   #buehne { flex:1; min-height:0; background:#DADDE1; position:relative; }
   #svg { position:absolute; inset:0; width:100%; height:100%; touch-action:none; user-select:none; -webkit-user-select:none; }
   #panel { flex:none; background:#fff; border-top:1px solid var(--rand); padding:6px 8px; min-height:52px; }
   #panel .pz { display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
-  #panel input[type=text], #panel input:not([type]) { width:110px; }
+  #panel input:not([type=checkbox]) { width:120px; }
+  #panel #pMm { width:90px; }
   #panel button { padding:9px 10px; margin:0; }
   #werkzeug { flex:none; display:flex; background:var(--blau); overflow-x:auto; }
   #werkzeug button { flex:1; margin:0; border-radius:0; border:0; border-right:1px solid rgba(255,255,255,.15); background:transparent; padding:12px 6px; min-width:64px; font-size:.9rem; }
   #werkzeug button.an { background:#fff; color:var(--blau); font-weight:700; }
   .chip { background:#fff; color:var(--blau); border:1px solid var(--blau); border-radius:14px; padding:5px 11px; margin:2px 4px 2px 0; }
   .chip.zu { color:var(--grau); border-color:var(--rand); }
+  table.ml { border-collapse:collapse; width:100%; font-size:.95rem; }
+  table.ml td { border-bottom:1px solid var(--rand); padding:4px 6px; }
+  table.ml td:last-child { text-align:right; white-space:nowrap; }
   .dlg { position:fixed; inset:0; background:rgba(0,0,0,.45); display:flex; align-items:flex-start; justify-content:center; padding:20px 12px; overflow:auto; z-index:10; }
   .dlg[hidden] { display:none; }
   .dlg .box { background:#fff; border-radius:4px; padding:16px; width:100%; max-width:480px; }
-  .dlg h2 { margin-top:0; }
+  .dlg h2:first-child { margin-top:0; }
   .dlg input:not([type=checkbox]) { width:100%; }
   pre { background:#1d1c1a; color:#e8e4da; font:12px/1.4 Consolas, monospace; padding:8px; border-radius:4px; max-height:180px; overflow:auto; white-space:pre-wrap; word-break:break-all; }
   #toast { position:fixed; left:50%; bottom:130px; transform:translateX(-50%); background:var(--blau); color:#fff; padding:10px 16px; border-radius:4px; z-index:20; max-width:90%; }
@@ -67,10 +76,15 @@ const fmt = (mm) => (mm == null ? '?' : String(Math.round(mm)));
 const tag = (ms) => new Date(ms).toLocaleDateString('de-DE');
 const uhr = (ms) => new Date(ms).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
 const OBJEKTE = ['Tür', 'Fenster', 'Steckdose', 'Schalter', 'Heizkörper', 'Schrank', 'Sonstiges'];
+const VORLAGEN = {
+  nische: { name: 'Nische (Ansicht)', b: 'Breite', h: 'Höhe' },
+  wand: { name: 'Wand / Schrankwand (Ansicht)', b: 'Breite', h: 'Höhe' },
+  raum: { name: 'Raum (Grundriss)', b: 'Länge', h: 'Breite' },
+};
 
-let S = { projekte: [], logo: null, firma: 'Otto Heuss GmbH' };
+let S = { projekte: [], logo: null, firma: 'Otto Heuss GmbH', ton: true };
 let sicht = { seite: 'start', pid: null, bid: null };
-let speicherOk = true;
+let speicherOk = true, installFrage = null;
 const projekt = () => S.projekte.find((p) => p.id === sicht.pid) || null;
 const blatt = () => { const p = projekt(); return p ? p.blaetter.find((b) => b.id === sicht.bid) || null : null; };
 
@@ -124,11 +138,12 @@ function zeige() {
   zeigeStart();
 }
 const warnung = () => (speicherOk ? '' : '<div class="warn">Dieses Gerät lässt kein dauerhaftes Speichern zu. Bitte jedes Projekt über „Sichern“ als Datei ablegen.</div>');
-const laserKnopf = () => '<button data-a="laser">Laser: ' + (laser.weg ? 'an' : 'aus') + '</button>';
+const laserKnopf = () => '<button data-a="laser">Laser<span class="punkt' + (laser.weg ? ' an' : '') + '"></span></button>';
 
 function zeigeStart() {
   app.innerHTML = '<header><h1>Zollstock</h1>' + laserKnopf() + '</header>' + warnung() + '<main>' +
     '<button data-a="neuProjekt">+ Neues Projekt</button><button class="zweit" data-a="ladeSicherung">Sicherung laden</button><button class="zweit" data-a="einst">Einstellungen</button>' +
+    (installFrage ? '<button class="zweit" data-a="installiere">App installieren</button>' : '') +
     (S.projekte.map((p) => '<div class="karte zeile" data-a="oeffneProjekt" data-id="' + p.id + '"><div><b>' + esc(p.name) + '</b><div class="klein">' + p.blaetter.length + ' Blätter · ' + tag(p.erstellt) + '</div></div><span>›</span></div>').join('') ||
       '<p class="klein">Noch kein Projekt. Legen Sie eines an.</p>') + '</main>';
 }
@@ -155,25 +170,41 @@ function zeigeProjekt() {
   const p = projekt();
   app.innerHTML = '<header><button data-a="zurStart">‹</button><h1 data-a="projektName">' + esc(p.name) + '</h1>' + laserKnopf() + '</header>' + warnung() + '<main>' +
     '<h2>Aufmaßblätter</h2>' +
-    (p.blaetter.map((b) => '<div class="karte zeile" data-a="oeffneBlatt" data-id="' + b.id + '"><div><b>' + esc(b.name) + '</b><div class="klein">' + (b.typ === 'foto' ? 'Foto-Aufmaß' : 'Plan') + ' · ' + b.elemente.length + ' Einträge</div></div><span>›</span></div>').join('') || '<p class="klein">Noch kein Blatt.</p>') +
-    '<button data-a="kamera">Foto aufnehmen</button><button class="zweit" data-a="bildWahl">Bild wählen</button><button class="zweit" data-a="neuPlan">Leerer Plan</button>' +
+    (p.blaetter.map((b) => { const l = messListe(b), offen = l.filter((e) => e.mm == null).length; return '<div class="karte zeile" data-a="oeffneBlatt" data-id="' + b.id + '"><div><b>' + esc(b.name) + '</b><div class="klein">' + (b.typ === 'foto' ? 'Foto-Aufmaß' : b.vorlage ? 'Vorlage' : 'Plan') + ' · ' + l.length + ' Maße' + (offen ? ', ' + offen + ' offen' : '') + '</div></div><span>›</span></div>'; }).join('') || '<p class="klein">Noch kein Blatt.</p>') +
+    '<button data-a="kamera">Foto aufnehmen</button><button class="zweit" data-a="bildWahl">Bild wählen</button><button class="zweit" data-a="vorlagen">Aus Vorlage</button><button class="zweit" data-a="neuPlan">Leerer Plan</button>' +
     '<h2>Notizen zum Projekt</h2><textarea id="pNotiz" placeholder="Kunde, Ort, Besonderheiten …">' + esc(p.notiz) + '</textarea>' +
     '<h2>Messwerte vom Laser</h2>' + messGruppen(p) +
-    '<h2>Ausgabe</h2><button data-a="pdfProjekt"' + (p.blaetter.length ? '' : ' disabled') + '>PDF (ganzes Projekt)</button><button class="zweit" data-a="sichern">Sichern (Datei)</button><button class="rot" data-a="loescheProjekt">Projekt löschen</button>' +
+    '<h2>Ausgabe</h2><button data-a="pdfProjekt"' + (p.blaetter.length ? '' : ' disabled') + '>PDF (ganzes Projekt)</button><button class="zweit" data-a="csvProjekt"' + (p.blaetter.length ? '' : ' disabled') + '>Maßliste (Excel)</button><button class="zweit" data-a="sichern">Sichern (Datei)</button><button class="rot" data-a="loescheProjekt">Projekt löschen</button>' +
     '</main>';
 }
 
 // ---------- Blatt-Editor ----------
-const ed = { werkzeug: 'wahl', sel: null, vb: { x: 0, y: 0, w: 100, h: 100 }, aktion: null, ptrs: new Map(), pinch: null };
+const ed = { werkzeug: 'wahl', sel: null, vb: { x: 0, y: 0, w: 100, h: 100 }, aktion: null, ptrs: new Map(), pinch: null, eingabe: false };
+const verlauf = { zurueck: [], vor: [] };
 let svg = null;
 const gewaehlt = () => { const b = blatt(); return b ? b.elemente.find((e) => e.id === ed.sel) || null : null; };
 const istLinie = (el) => el && (el.art === 'mass' || el.art === 'wand');
+const messbar = (el) => istLinie(el) && !el.fest;
+const messListe = (b) => b.elemente.filter(messbar);
+const artText = (el) => (el.art === 'wand' ? 'Wand' : el.diagonal ? 'Diagonale' : 'Maß');
 const WERKZEUGE = [['wahl', 'Auswahl'], ['mass', 'Maß'], ['dia', 'Diagonale'], ['wand', 'Wand'], ['objekt', 'Objekt'], ['text', 'Text']];
+
+// Rückgängig: Stand der Einträge und Messwerte als Text merken
+const schnapp = () => JSON.stringify({ e: blatt().elemente, m: projekt().messwerte });
+function verlaufRein(s) { verlauf.zurueck.push(s); if (verlauf.zurueck.length > 80) verlauf.zurueck.shift(); verlauf.vor = []; }
+const merke = () => verlaufRein(schnapp());
+function stelle(von, nach) {
+  if (!von.length) { toast(von === verlauf.zurueck ? 'Nichts rückgängig zu machen.' : 'Nichts zu wiederholen.'); return; }
+  nach.push(schnapp());
+  const z = JSON.parse(von.pop()); blatt().elemente = z.e; projekt().messwerte = z.m;
+  if (!gewaehlt()) ed.sel = null;
+  male(); panel(); speichern();
+}
 
 function zeigeBlatt() {
   const b = blatt();
-  app.innerHTML = '<header><button data-a="zumProjekt">‹</button><h1>' + esc(b.name) + '</h1><button data-a="blattMenue">Menü</button>' + laserKnopf() + '</header>' + warnung() +
-    '<div id="buehne"><svg id="svg" xmlns="http://www.w3.org/2000/svg"><g id="hg"></g><g id="eg"></g></svg></div><div id="panel"></div>' +
+  app.innerHTML = '<header><button data-a="zumProjekt">‹</button><h1>' + esc(b.name) + '</h1><button data-a="rueck" aria-label="Rückgängig">↶</button><button data-a="vor" aria-label="Wiederholen">↷</button><button data-a="blattMenue">Menü</button>' + laserKnopf() + '</header>' + warnung() +
+    '<div id="buehne"><svg id="svg" xmlns="http://www.w3.org/2000/svg"><g id="hg"></g><g id="eg"></g><g id="lg" pointer-events="none"></g></svg></div><div id="panel"></div>' +
     '<nav id="werkzeug">' + WERKZEUGE.map((w) => '<button data-a="werkzeug" data-w="' + w[0] + '"' + (ed.werkzeug === w[0] ? ' class="an"' : '') + '>' + w[1] + '</button>').join('') + '</nav>';
   svg = $('#svg');
   svg.addEventListener('pointerdown', zeigerAb);
@@ -201,49 +232,137 @@ const farbeVon = (el) => (el.art === 'wand' ? '#1F1F1F' : el.diagonal ? '#1F5FA8
 function spitze(x, y, wx, wy, g) { const bx = x - wx * g, by = y - wy * g, nx = -wy * g * 0.38, ny = wx * g * 0.38; return [[x, y], [bx + nx, by + ny], [bx - nx, by - ny]]; }
 function objektText(el) { return el.typ + (el.text ? ': ' + el.text : '') + (el.b && el.h ? ' ' + fmt(el.b) + '×' + fmt(el.h) : el.b ? ' B ' + fmt(el.b) : el.h ? ' H ' + fmt(el.h) : ''); }
 const n1 = (v) => Math.round(v * 10) / 10;
+// Geometrie einer Linie: a–b ist die Maßlinie. Bei Versatz (ab) liegt sie neben der gemessenen Strecke, m ist der Platz der Beschriftung.
+function geo(el) {
+  const dx = el.x2 - el.x1, dy = el.y2 - el.y1, L = Math.hypot(dx, dy) || 1, wx = dx / L, wy = dy / L, nx = -wy, ny = wx, ab = el.art === 'mass' ? el.ab || 0 : 0, lp = el.lp || 0.5;
+  const ax = el.x1 + nx * ab, ay = el.y1 + ny * ab, bx = el.x2 + nx * ab, by = el.y2 + ny * ab;
+  return { wx, wy, nx, ny, ab, ax, ay, bx, by, mx: ax + (bx - ax) * lp, my: ay + (by - ay) * lp };
+}
 
 function male() {
   const b = blatt(); if (!b || !svg) return;
-  const v = ed.vb, r = svg.getBoundingClientRect(), s = v.w / (r.width || 1), u = einheit(b);
+  const v = ed.vb, r = svg.getBoundingClientRect(), s = v.w / (r.width || 1), u = einheit(b), a = ed.aktion;
   svg.setAttribute('viewBox', v.x + ' ' + v.y + ' ' + v.w + ' ' + v.h);
+  const nr = new Map(messListe(b).map((e, i) => [e.id, i + 1]));
+  const L = (x1, y1, x2, y2, f, w, mehr) => '<line x1="' + n1(x1) + '" y1="' + n1(y1) + '" x2="' + n1(x2) + '" y2="' + n1(y2) + '" stroke="' + f + '" stroke-width="' + w + '" stroke-linecap="round"' + (mehr || '') + '/>';
+  const griff = (t, x, y, eckig) => (eckig
+    ? '<rect x="' + n1(x - 9 * s) + '" y="' + n1(y - 9 * s) + '" width="' + 18 * s + '" height="' + 18 * s + '" fill="#fff" stroke="#1A2B3C" stroke-width="' + 3 * s + '"/>'
+    : '<circle cx="' + n1(x) + '" cy="' + n1(y) + '" r="' + 10 * s + '" fill="#fff" stroke="#1A2B3C" stroke-width="' + 3 * s + '"/>') +
+    '<circle data-teil="' + t + '" cx="' + n1(x) + '" cy="' + n1(y) + '" r="' + 24 * s + '" fill="transparent"/>';
+  const F = 'font-family="Calibri, Segoe UI, sans-serif" font-weight="700"';
   let h = '';
   for (const el of b.elemente) {
-    const sel = el.id === ed.sel;
+    const sel = el.id === ed.sel, zieht = a && a.el === el && a.typ !== 'zieh';
     h += '<g data-id="' + el.id + '">';
     if (istLinie(el)) {
-      const f = farbeVon(el), sw = (el.art === 'wand' ? 6 : 3) * u, dx = el.x2 - el.x1, dy = el.y2 - el.y1, L = Math.hypot(dx, dy) || 1, wx = dx / L, wy = dy / L;
-      h += '<line x1="' + n1(el.x1) + '" y1="' + n1(el.y1) + '" x2="' + n1(el.x2) + '" y2="' + n1(el.y2) + '" stroke="' + f + '" stroke-width="' + sw + '" stroke-linecap="round"' + (el.diagonal ? ' stroke-dasharray="' + 12 * u + ' ' + 8 * u + '"' : '') + '/>';
-      if (el.art === 'mass') for (const sp of [spitze(el.x2, el.y2, wx, wy, 16 * u), spitze(el.x1, el.y1, -wx, -wy, 16 * u)]) h += '<polygon points="' + sp.map((q) => n1(q[0]) + ',' + n1(q[1])).join(' ') + '" fill="' + f + '"/>';
-      const txt = fmt(el.mm), fs = 30 * u, tw = txt.length * fs * 0.6 + fs * 0.7, mx = (el.x1 + el.x2) / 2, my = (el.y1 + el.y2) / 2;
-      h += '<rect x="' + n1(mx - tw / 2) + '" y="' + n1(my - fs * 0.7) + '" width="' + n1(tw) + '" height="' + n1(fs * 1.4) + '" rx="' + fs * 0.25 + '" fill="#fff" stroke="' + f + '" stroke-width="' + 1.5 * u + '"/>' +
-        '<text x="' + n1(mx) + '" y="' + n1(my) + '" font-size="' + fs + '" font-family="Calibri, Segoe UI, sans-serif" font-weight="700" text-anchor="middle" dominant-baseline="central" fill="' + f + '">' + txt + '</text>';
-      h += '<line data-teil="k" x1="' + n1(el.x1) + '" y1="' + n1(el.y1) + '" x2="' + n1(el.x2) + '" y2="' + n1(el.y2) + '" stroke="transparent" stroke-width="' + 30 * s + '"/>';
-      if (sel) for (const [t, x, y] of [['p1', el.x1, el.y1], ['p2', el.x2, el.y2]]) h += '<circle cx="' + n1(x) + '" cy="' + n1(y) + '" r="' + 10 * s + '" fill="#fff" stroke="#1A2B3C" stroke-width="' + 3 * s + '"/><circle data-teil="' + t + '" cx="' + n1(x) + '" cy="' + n1(y) + '" r="' + 24 * s + '" fill="transparent"/>';
+      const g = geo(el);
+      if (el.fest) h += L(el.x1, el.y1, el.x2, el.y2, '#6B7280', 4 * u);
+      else {
+        const f = farbeVon(el), sw = (el.art === 'wand' ? 6 : 3) * u;
+        if (g.ab) h += L(el.x1, el.y1, g.ax, g.ay, f, 1.5 * u) + L(el.x2, el.y2, g.bx, g.by, f, 1.5 * u);
+        h += L(g.ax, g.ay, g.bx, g.by, f, sw, el.diagonal ? ' stroke-dasharray="' + 12 * u + ' ' + 8 * u + '"' : '');
+        if (el.art === 'mass') for (const sp of [spitze(g.bx, g.by, g.wx, g.wy, 16 * u), spitze(g.ax, g.ay, -g.wx, -g.wy, 16 * u)]) h += '<polygon points="' + sp.map((q) => n1(q[0]) + ',' + n1(q[1])).join(' ') + '" fill="' + f + '"/>';
+        const txt = fmt(el.mm), fs = 30 * u, tw = txt.length * fs * 0.6 + fs * 0.7, rr = fs * 0.55;
+        h += '<rect x="' + n1(g.mx - tw / 2) + '" y="' + n1(g.my - fs * 0.7) + '" width="' + n1(tw) + '" height="' + n1(fs * 1.4) + '" rx="' + fs * 0.25 + '" fill="#fff" stroke="' + f + '" stroke-width="' + 1.5 * u + '"/>' +
+          '<text x="' + n1(g.mx) + '" y="' + n1(g.my) + '" font-size="' + fs + '" ' + F + ' text-anchor="middle" dominant-baseline="central" fill="' + f + '">' + txt + '</text>' +
+          '<circle cx="' + n1(g.mx - tw / 2 - rr * 0.8) + '" cy="' + n1(g.my) + '" r="' + n1(rr) + '" fill="' + f + '"/>' +
+          '<text x="' + n1(g.mx - tw / 2 - rr * 0.8) + '" y="' + n1(g.my) + '" font-size="' + fs * 0.62 + '" ' + F + ' text-anchor="middle" dominant-baseline="central" fill="#fff">' + nr.get(el.id) + '</text>';
+      }
+      h += '<line data-teil="k" x1="' + n1(g.ax) + '" y1="' + n1(g.ay) + '" x2="' + n1(g.bx) + '" y2="' + n1(g.by) + '" stroke="transparent" stroke-width="' + 30 * s + '"/>';
+      if (sel && !zieht) {
+        h += griff('p1', el.x1, el.y1) + griff('p2', el.x2, el.y2);
+        if (el.art === 'mass') h += griff('ab', g.ax + (g.bx - g.ax) * 0.8, g.ay + (g.by - g.ay) * 0.8, true);
+      }
     } else if (el.art === 'objekt') {
       const fs = 24 * u;
       h += '<rect data-teil="k" x="' + n1(el.x) + '" y="' + n1(el.y) + '" width="' + n1(el.w) + '" height="' + n1(el.h0) + '" fill="rgba(31,95,168,.14)" stroke="#1F5FA8" stroke-width="' + (sel ? 4 : 2.5) * u + '"/>' +
-        '<text x="' + n1(el.x + 6 * u) + '" y="' + n1(el.y + fs * 1.1) + '" font-size="' + fs + '" font-family="Calibri, Segoe UI, sans-serif" font-weight="700" fill="#1F5FA8" stroke="#fff" stroke-width="' + 4 * u + '" paint-order="stroke" pointer-events="none">' + esc(objektText(el)) + '</text>';
-      if (sel) h += '<circle cx="' + n1(el.x + el.w) + '" cy="' + n1(el.y + el.h0) + '" r="' + 10 * s + '" fill="#fff" stroke="#1A2B3C" stroke-width="' + 3 * s + '"/><circle data-teil="gr" cx="' + n1(el.x + el.w) + '" cy="' + n1(el.y + el.h0) + '" r="' + 24 * s + '" fill="transparent"/>';
+        '<text x="' + n1(el.x + 6 * u) + '" y="' + n1(el.y + fs * 1.1) + '" font-size="' + fs + '" ' + F + ' fill="#1F5FA8" stroke="#fff" stroke-width="' + 4 * u + '" paint-order="stroke" pointer-events="none">' + esc(objektText(el)) + '</text>';
+      if (sel && !zieht) h += griff('gr', el.x + el.w, el.y + el.h0);
     } else if (el.art === 'text') {
       const fs = 30 * u, tw = Math.max(2, el.text.length) * fs * 0.55;
       if (sel) h += '<rect x="' + n1(el.x - 6 * u) + '" y="' + n1(el.y - fs) + '" width="' + n1(tw + 12 * u) + '" height="' + n1(fs * 1.4) + '" fill="none" stroke="#1A2B3C" stroke-width="' + 2 * s + '" stroke-dasharray="' + 6 * s + '"/>';
-      h += '<text x="' + n1(el.x) + '" y="' + n1(el.y) + '" font-size="' + fs + '" font-family="Calibri, Segoe UI, sans-serif" font-weight="700" fill="#1F1F1F" stroke="#fff" stroke-width="' + 5 * u + '" paint-order="stroke" pointer-events="none">' + esc(el.text) + '</text>' +
+      h += '<text x="' + n1(el.x) + '" y="' + n1(el.y) + '" font-size="' + fs + '" ' + F + ' fill="#1F1F1F" stroke="#fff" stroke-width="' + 5 * u + '" paint-order="stroke" pointer-events="none">' + esc(el.text) + '</text>' +
         '<rect data-teil="k" x="' + n1(el.x - 6 * u) + '" y="' + n1(el.y - fs) + '" width="' + n1(tw + 12 * u) + '" height="' + n1(fs * 1.4) + '" fill="transparent"/>';
     }
     h += '</g>';
   }
   $('#eg').innerHTML = h;
+  // Lupe: zeigt die Stelle unter dem Finger vergrößert, solange ein Punkt gezogen wird
+  let lh = '';
+  if (a && a.lupe) {
+    const p = a.lupe, G = 130 * s, rz = G / 2.5 / 2;
+    const lx = Math.min(Math.max(p.x - G / 2, v.x + 4 * s), v.x + v.w - G - 4 * s), ly = p.y - v.y > 200 * s ? p.y - 60 * s - G : p.y + 60 * s;
+    lh = '<svg x="' + lx + '" y="' + ly + '" width="' + G + '" height="' + G + '" viewBox="' + (p.x - rz) + ' ' + (p.y - rz) + ' ' + 2 * rz + ' ' + 2 * rz + '" overflow="hidden">' +
+      '<rect x="' + (p.x - rz) + '" y="' + (p.y - rz) + '" width="' + 2 * rz + '" height="' + 2 * rz + '" fill="#DADDE1"/><use href="#hg"/><use href="#eg"/>' +
+      '<path d="M' + (p.x - rz * 0.45) + ' ' + p.y + 'H' + (p.x - rz * 0.08) + 'M' + (p.x + rz * 0.08) + ' ' + p.y + 'H' + (p.x + rz * 0.45) + 'M' + p.x + ' ' + (p.y - rz * 0.45) + 'V' + (p.y - rz * 0.08) + 'M' + p.x + ' ' + (p.y + rz * 0.08) + 'V' + (p.y + rz * 0.45) + '" stroke="#1A2B3C" stroke-width="' + 0.7 * s + '" fill="none"/></svg>' +
+      '<rect x="' + lx + '" y="' + ly + '" width="' + G + '" height="' + G + '" fill="none" stroke="#1A2B3C" stroke-width="' + 3 * s + '"/>';
+  }
+  $('#lg').innerHTML = lh;
+}
+
+// ---------- Prüfung der Vorlagen (Schiefe aus den Diagonalen) ----------
+function pruefung(b) {
+  const V = VORLAGEN[b.vorlage]; if (!V) return null;
+  const w = (r) => { const e = b.elemente.find((x) => x.rolle === r); return e && e.mm != null ? e.mm : null; };
+  const br = ['bo', 'bm', 'bu'].map(w).filter((x) => x != null), ho = ['hl', 'hm', 'hr'].map(w).filter((x) => x != null), d1 = w('d1'), d2 = w('d2');
+  const mittel = (l) => l.reduce((x, y) => x + y, 0) / l.length, z = [];
+  if (br.length) z.push('Kleinste ' + V.b + ': ' + fmt(Math.min(...br)) + ' mm' + (br.length > 1 ? ' (Unterschied ' + fmt(Math.max(...br) - Math.min(...br)) + ' mm)' : ''));
+  if (ho.length) z.push('Kleinste ' + V.h + ': ' + fmt(Math.min(...ho)) + ' mm' + (ho.length > 1 ? ' (Unterschied ' + fmt(Math.max(...ho) - Math.min(...ho)) + ' mm)' : ''));
+  if (d1 && d2 && br.length && ho.length) {
+    // Parallelogramm: d1² − d2² = 4·B·H·cos(Winkel). d1 läuft von unten links nach oben rechts.
+    const B = mittel(br), H = mittel(ho), c = (d1 * d1 - d2 * d2) / (4 * B * H);
+    if (Math.abs(c) > 1) z.push('Die Diagonalen passen nicht zu ' + V.b + ' und ' + V.h + '. Bitte nachmessen.');
+    else {
+      const versatz = H * c, winkel = 90 - Math.abs(Math.asin(c) * 180 / Math.PI), soll = Math.sqrt(B * B + H * H), ist = (d1 + d2) / 2;
+      z.push('Diagonalen: Unterschied ' + fmt(Math.abs(d1 - d2)) + ' mm, Winkel ' + winkel.toFixed(1).replace('.', ',') + '°, Versatz ' + fmt(Math.abs(versatz)) + ' mm' +
+        (b.vorlage !== 'raum' && Math.abs(versatz) >= 1 ? (versatz > 0 ? ' (oben nach rechts)' : ' (oben nach links)') : ''));
+      if (Math.abs(ist - soll) > Math.max(5, soll * 0.003)) z.push('Achtung: Diagonalen im Mittel ' + fmt(ist) + ' mm, rechnerisch ' + fmt(soll) + ' mm. Ein Maß stimmt vermutlich nicht.');
+    }
+  }
+  return z.length ? z : null;
+}
+function ausVorlage(key) {
+  const p = projekt(), V = VORLAGEN[key], e = [], Li = 500, Ob = 300, Re = 1500, Un = 1100, mx = (Li + Re) / 2, my = (Ob + Un) / 2, k = 90;
+  const lin = (art, x1, y1, x2, y2, o) => e.push(Object.assign({ id: uid(), art, x1, y1, x2, y2, mm: null, diagonal: false, ab: 0, name: '' }, o));
+  if (key === 'raum') {
+    lin('wand', Li, Ob, Re, Ob, { name: 'Wand oben', rolle: 'bo' }); lin('wand', Re, Ob, Re, Un, { name: 'Wand rechts', rolle: 'hr' });
+    lin('wand', Li, Un, Re, Un, { name: 'Wand unten', rolle: 'bu' }); lin('wand', Li, Ob, Li, Un, { name: 'Wand links', rolle: 'hl' });
+    lin('mass', Re + 150, Un - 250, Re + 150, Un, { name: 'Raumhöhe' });
+  } else {
+    for (const q of [[Li, Ob, Re, Ob], [Re, Ob, Re, Un], [Re, Un, Li, Un], [Li, Un, Li, Ob]]) lin('wand', q[0], q[1], q[2], q[3], { fest: true });
+    lin('mass', Li, Ob + k, Re, Ob + k, { name: 'Breite oben', rolle: 'bo' });
+    if (key === 'nische') lin('mass', Li, my, Re, my, { name: 'Breite Mitte', rolle: 'bm', lp: 0.72 });
+    lin('mass', Li, Un - k, Re, Un - k, { name: 'Breite unten', rolle: 'bu' });
+    lin('mass', Li + k, Ob, Li + k, Un, { name: 'Höhe links', rolle: 'hl', lp: 0.6 });
+    if (key === 'wand') lin('mass', mx, Ob, mx, Un, { name: 'Höhe Mitte', rolle: 'hm', lp: 0.3 });
+    lin('mass', Re - k, Ob, Re - k, Un, { name: 'Höhe rechts', rolle: 'hr', lp: 0.6 });
+    if (key === 'nische') lin('mass', Re + 80, Un - 100, Re + 330, Un - 100, { name: 'Tiefe' });
+  }
+  lin('mass', Li, Un, Re, Ob, { name: 'Diagonale 1', rolle: 'd1', diagonal: true, lp: 0.28 });
+  lin('mass', Li, Ob, Re, Un, { name: 'Diagonale 2', rolle: 'd2', diagonal: true, lp: 0.28 });
+  const b = { id: uid(), name: V.name.split(' (')[0] + ' ' + (p.blaetter.length + 1), typ: 'plan', vorlage: key, bild: null, bw: 2000, bh: 1400, notiz: '', elemente: e };
+  p.blaetter.push(b); sicht.seite = 'blatt'; sicht.bid = b.id; ed.werkzeug = 'wahl'; ed.sel = messListe(b)[0].id; verlauf.zurueck = []; verlauf.vor = [];
+  speichern(); dialogZu(); zeige();
 }
 
 function offeneWerte() { const p = projekt(); return p ? p.messwerte.filter((m) => !m.elementId && m.blattId === sicht.bid) : []; }
 function panel() {
   const p = $('#panel'); if (!p) return;
-  const el = gewaehlt();
+  ed.eingabe = false;
+  const el = gewaehlt(), b = blatt();
   const chips = offeneWerte().map((m) => '<button class="chip" data-a="chip" data-id="' + m.id + '">' + fmt(m.mm) + '</button>').join('');
   const chipZeile = chips ? '<div class="pz" style="margin-top:4px"><span class="klein">Offene Laserwerte:</span>' + chips + '</div>' : '';
-  if (!el) { p.innerHTML = '<div class="klein" style="padding:8px 2px">Werkzeug unten wählen und auf dem Blatt ziehen. Zwei Finger: verschieben und vergrößern.</div>' + chipZeile; return; }
-  if (istLinie(el)) {
-    p.innerHTML = '<div class="pz"><input id="pMm" inputmode="decimal" placeholder="Maß" value="' + (el.mm ?? '') + '"><span>mm</span>' +
+  if (!el) {
+    const l = messListe(b), offen = l.filter((e) => e.mm == null), pr = pruefung(b);
+    const stand = !l.length ? 'Werkzeug unten wählen und auf dem Blatt ziehen. Zwei Finger: verschieben und vergrößern.'
+      : offen.length ? 'Offen: ' + offen.length + ' von ' + l.length + ' – ' + offen.slice(0, 4).map((e) => e.name || 'Nr. ' + (l.indexOf(e) + 1)).join(', ') + (offen.length > 4 ? ' …' : '')
+      : 'Alle ' + l.length + ' Maße sind eingetragen.';
+    p.innerHTML = '<div class="klein" style="padding:4px 2px">' + esc(stand) + (pr ? '<br>' + esc(pr[pr.length - 1]) : '') + '</div>' + chipZeile;
+    return;
+  }
+  if (el.fest) p.innerHTML = '<div class="pz"><span class="klein">Hilfslinie der Vorlage</span><button class="rot" data-a="loesche">Löschen</button></div>';
+  else if (istLinie(el)) {
+    p.innerHTML = '<div class="pz"><input id="pMm" inputmode="decimal" placeholder="Maß" value="' + (el.mm ?? '') + '"><span>mm</span><input id="pName" placeholder="Bezeichnung" value="' + esc(el.name || '') + '">' +
       (el.art === 'mass' ? '<label><input type="checkbox" id="pDia"' + (el.diagonal ? ' checked' : '') + '> Diagonale</label>' : '') +
       '<button class="zweit" data-a="weiter">Nächstes ›</button><button class="rot" data-a="loesche">Löschen</button></div>' + chipZeile;
   } else if (el.art === 'objekt') {
@@ -259,20 +378,22 @@ document.addEventListener('input', (e) => {
   if (id === 'pNotiz' && projekt()) { projekt().notiz = e.target.value; speichern(); return; }
   if (id === 'bNotiz' && blatt()) { blatt().notiz = e.target.value; speichern(); return; }
   if (id === 'eFirma') { S.firma = e.target.value; speichern(); return; }
-  if (!el) return;
+  if (id === 'eTon') { S.ton = e.target.checked; speichern(); return; }
+  if (!el || !['pMm', 'pName', 'pDia', 'pText', 'pTyp', 'pB', 'pH'].includes(id)) return;
+  if (!ed.eingabe) { merke(); ed.eingabe = true; }
   if (id === 'pMm') el.mm = zahl(e.target.value);
+  else if (id === 'pName') el.name = e.target.value;
   else if (id === 'pDia') el.diagonal = e.target.checked;
   else if (id === 'pText') el.text = e.target.value;
   else if (id === 'pTyp') el.typ = e.target.value;
   else if (id === 'pB') el.b = zahl(e.target.value);
   else if (id === 'pH') el.h = zahl(e.target.value);
-  else return;
   male(); speichern();
 });
 
 function waehle(id) { if (ed.sel === id) return; ed.sel = id; panel(); }
 function naechstesLeeres(nach) {
-  const l = blatt().elemente.filter(istLinie); if (!l.length) return null;
+  const l = messListe(blatt()); if (!l.length) return null;
   const i = nach ? l.indexOf(nach) : -1;
   for (let k = 1; k <= l.length; k++) { const c = l[(i + k) % l.length]; if (c.mm == null && c !== nach) return c; }
   return null;
@@ -296,37 +417,38 @@ function zeigerAb(e) {
   try { svg.setPointerCapture(e.pointerId); } catch (x) { /* Zeiger schon weg */ }
   ed.ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (ed.ptrs.size === 2) {
-    if (ed.aktion && ed.aktion.typ === 'neu') { const b = blatt(); b.elemente = b.elemente.filter((x) => x !== ed.aktion.el); ed.sel = null; panel(); }
+    if (ed.aktion && ed.aktion.typ === 'neu') { const b = blatt(); b.elemente = b.elemente.filter((x) => x !== ed.aktion.el); ed.sel = null; verlauf.zurueck.pop(); panel(); }
     ed.aktion = null;
     const [a, c] = [...ed.ptrs.values()];
     ed.pinch = { d: Math.hypot(a.x - c.x, a.y - c.y) || 1, mx: (a.x + c.x) / 2, my: (a.y + c.y) / 2, vb: { ...ed.vb } };
     male(); return;
   }
   if (ed.ptrs.size > 2) return;
-  const p = pkt(e), b = blatt(), u = einheit(b);
-  const teil = e.target.closest && e.target.closest('[data-teil]') ? e.target.closest('[data-teil]').dataset.teil : null;
-  const idEl = e.target.closest && e.target.closest('[data-id]') ? e.target.closest('[data-id]').dataset.id : null;
-  const treffer = idEl ? b.elemente.find((x) => x.id === idEl) : null;
+  const p = pkt(e), b = blatt();
+  const tEl = e.target.closest ? e.target.closest('[data-teil]') : null, gEl = e.target.closest ? e.target.closest('[data-id]') : null;
+  const teil = tEl ? tEl.dataset.teil : null, treffer = gEl ? b.elemente.find((x) => x.id === gEl.dataset.id) : null;
   const w = ed.werkzeug;
-  if (treffer && treffer.id === ed.sel && (teil === 'p1' || teil === 'p2' || teil === 'gr')) { ed.aktion = { typ: teil, el: treffer }; return; }
+  if (treffer && treffer.id === ed.sel && ['p1', 'p2', 'gr', 'ab'].includes(teil)) { ed.aktion = { typ: teil, el: treffer, vorher: schnapp() }; return; }
   if (w === 'wahl') {
-    if (treffer) { waehle(treffer.id); ed.aktion = { typ: 'zieh', el: treffer, start: p, orig: { ...treffer } }; male(); }
+    if (treffer) { waehle(treffer.id); ed.aktion = { typ: 'zieh', el: treffer, start: p, orig: { ...treffer }, vorher: schnapp() }; male(); }
     else ed.aktion = { typ: 'pan', cx: e.clientX, cy: e.clientY, vb: { ...ed.vb }, bewegt: false };
     return;
   }
   let el;
   if (w === 'mass' || w === 'dia' || w === 'wand') {
-    el = { id: uid(), art: w === 'wand' ? 'wand' : 'mass', x1: p.x, y1: p.y, x2: p.x, y2: p.y, mm: null, diagonal: w === 'dia' };
+    el = { id: uid(), art: w === 'wand' ? 'wand' : 'mass', x1: p.x, y1: p.y, x2: p.x, y2: p.y, mm: null, diagonal: w === 'dia', ab: 0, name: '' };
     if (el.art === 'wand') { const s = ed.vb.w / svg.getBoundingClientRect().width; for (const o of b.elemente) if (o.art === 'wand') for (const q of [[o.x1, o.y1], [o.x2, o.y2]]) if (Math.hypot(q[0] - p.x, q[1] - p.y) < 18 * s) { el.x1 = el.x2 = q[0]; el.y1 = el.y2 = q[1]; } }
   } else if (w === 'objekt') {
     el = { id: uid(), art: 'objekt', typ: OBJEKTE[0], text: '', x: p.x, y: p.y, w: 0, h0: 0, b: null, h: null };
   } else {
+    merke();
     el = { id: uid(), art: 'text', text: 'Text', x: p.x, y: p.y };
     b.elemente.push(el); ed.sel = el.id; male(); panel(); speichern();
     const i = $('#pText'); if (i) { i.focus(); i.select(); }
     return;
   }
-  b.elemente.push(el); ed.sel = el.id; ed.aktion = { typ: 'neu', el, start: p }; male();
+  merke();
+  b.elemente.push(el); ed.sel = el.id; ed.aktion = { typ: 'neu', el, start: p, lupe: istLinie(el) ? { x: el.x1, y: el.y1 } : null }; male();
 }
 
 function zeigerZug(e) {
@@ -348,10 +470,12 @@ function zeigerZug(e) {
     if (Math.hypot(dx, dy) > 5) a.bewegt = true;
     ed.vb.x = a.vb.x - dx * s; ed.vb.y = a.vb.y - dy * s; male(); return;
   }
+  if (a.vorher) { verlaufRein(a.vorher); a.vorher = null; }
   const p = pkt(e), el = a.el;
-  if (a.typ === 'neu' && istLinie(el) || a.typ === 'p2') { const q = raste(el, 'p2', p, s); el.x2 = q.x; el.y2 = q.y; }
-  else if (a.typ === 'p1') { const q = raste(el, 'p1', p, s); el.x1 = q.x; el.y1 = q.y; }
-  else if (a.typ === 'neu' || a.typ === 'gr') { el.w = Math.max(10 * s, p.x - el.x); el.h0 = Math.max(10 * s, p.y - el.y); }
+  if (a.typ === 'neu' && istLinie(el) || a.typ === 'p2') { const q = raste(el, 'p2', p, s); el.x2 = q.x; el.y2 = q.y; a.lupe = { x: q.x, y: q.y }; }
+  else if (a.typ === 'p1') { const q = raste(el, 'p1', p, s); el.x1 = q.x; el.y1 = q.y; a.lupe = { x: q.x, y: q.y }; }
+  else if (a.typ === 'ab') { const g = geo(el), v = (p.x - el.x1) * g.nx + (p.y - el.y1) * g.ny; el.ab = Math.abs(v) < 8 * s ? 0 : v; }
+  else if (a.typ === 'neu' || a.typ === 'gr') { el.w = Math.max(10 * s, p.x - el.x); el.h0 = Math.max(10 * s, p.y - el.y); a.lupe = { x: el.x + el.w, y: el.y + el.h0 }; }
   else if (a.typ === 'zieh') {
     const dx = p.x - a.start.x, dy = p.y - a.start.y, o = a.orig;
     if (istLinie(el)) { el.x1 = o.x1 + dx; el.y1 = o.y1 + dy; el.x2 = o.x2 + dx; el.y2 = o.y2 + dy; } else { el.x = o.x + dx; el.y = o.y + dy; }
@@ -368,7 +492,7 @@ function zeigerAuf(e) {
   if (a.typ === 'pan') { if (!a.bewegt && ed.sel) { ed.sel = null; male(); panel(); } return; }
   if (a.typ === 'neu') {
     const el = a.el;
-    if (istLinie(el) && Math.hypot(el.x2 - el.x1, el.y2 - el.y1) < 14 * s) { b.elemente = b.elemente.filter((x) => x !== el); ed.sel = null; toast('Zum Zeichnen ziehen, nicht tippen.'); }
+    if (istLinie(el) && Math.hypot(el.x2 - el.x1, el.y2 - el.y1) < 14 * s) { b.elemente = b.elemente.filter((x) => x !== el); ed.sel = null; verlauf.zurueck.pop(); toast('Zum Zeichnen ziehen, nicht tippen.'); }
     else if (el.art === 'objekt' && (el.w < 14 * s || el.h0 < 14 * s)) { el.w = 200 * u; el.h0 = 140 * u; }
     panel();
   }
@@ -385,18 +509,30 @@ function rad(e) {
 window.addEventListener('resize', () => { if (sicht.seite === 'blatt' && svg) { passeEin(); male(); } });
 
 // ---------- Messwerte ----------
-let letzterWert = { mm: 0, zeit: 0 };
+let letzterWert = { mm: 0, zeit: 0 }, ton = null;
+function signal() {
+  if (S.ton === false) return;
+  try { if (navigator.vibrate) navigator.vibrate(60); } catch (e) { /* ohne Vibration */ }
+  try {
+    ton = ton || new (window.AudioContext || window.webkitAudioContext)();
+    const o = ton.createOscillator(), g = ton.createGain();
+    o.frequency.value = 1320; g.gain.setValueAtTime(0.15, ton.currentTime); g.gain.exponentialRampToValueAtTime(0.001, ton.currentTime + 0.15);
+    o.connect(g); g.connect(ton.destination); o.start(); o.stop(ton.currentTime + 0.16);
+  } catch (e) { /* ohne Ton */ }
+}
 function neuerMesswert(meter, quelle) {
   const mm = Math.round(meter * 10000) / 10, jetzt = Date.now();
   if (mm === letzterWert.mm && jetzt - letzterWert.zeit < 800) return; // derselbe Wert über zwei Kanäle
   letzterWert = { mm, zeit: jetzt };
   const p = projekt();
   if (!p) { toast('Messwert ' + fmt(mm) + ' mm – bitte zuerst ein Projekt öffnen.'); return; }
+  signal();
+  if (sicht.seite === 'blatt') merke();
   const mw = { id: uid(), mm, zeit: jetzt, quelle, blattId: sicht.bid, elementId: null };
   p.messwerte.push(mw);
   if (sicht.seite === 'blatt') {
     const el = gewaehlt();
-    if (istLinie(el)) { el.mm = mm; mw.elementId = el.id; const n = naechstesLeeres(el); if (n) ed.sel = n.id; toast(fmt(mm) + ' mm eingetragen'); }
+    if (messbar(el)) { el.mm = mm; mw.elementId = el.id; const n = naechstesLeeres(el); if (n) ed.sel = n.id; toast(fmt(mm) + ' mm eingetragen' + (el.name ? ': ' + el.name : '')); }
     else toast(fmt(mm) + ' mm – als offener Wert abgelegt');
     male(); panel();
   } else { toast('Messwert ' + fmt(mm) + ' mm'); if (dlg.hidden) zeige(); }
@@ -420,27 +556,34 @@ async function neuesFoto(file) {
   try {
     const bild = await verkleinere(file, 1600, 'image/jpeg');
     const b = { id: uid(), name: 'Foto ' + (p.blaetter.length + 1), typ: 'foto', bild: bild.url, bw: bild.w, bh: bild.h, notiz: '', elemente: [] };
-    p.blaetter.push(b); sicht.seite = 'blatt'; sicht.bid = b.id; ed.sel = null; ed.werkzeug = 'mass'; speichern(); zeige();
+    p.blaetter.push(b); sicht.seite = 'blatt'; sicht.bid = b.id; ed.sel = null; ed.werkzeug = 'mass'; verlauf.zurueck = []; verlauf.vor = []; speichern(); zeige();
   } catch (e) { toast('Das Bild konnte nicht gelesen werden.'); }
 }
 
 // Zeichnet ein Blatt in Blattkoordinaten auf eine Leinwand (für PDF und Bild).
 function maleLeinwand(x, b, img) {
-  const u = einheit(b);
+  const u = einheit(b), nr = new Map(messListe(b).map((e, i) => [e.id, i + 1]));
+  const strich = (x1, y1, x2, y2) => { x.beginPath(); x.moveTo(x1, y1); x.lineTo(x2, y2); x.stroke(); };
   x.fillStyle = '#fff'; x.fillRect(0, 0, b.bw, b.bh);
   if (img) x.drawImage(img, 0, 0, b.bw, b.bh);
   x.lineCap = 'round'; x.textBaseline = 'middle';
   for (const el of b.elemente) {
     if (istLinie(el)) {
-      const f = farbeVon(el), dx = el.x2 - el.x1, dy = el.y2 - el.y1, L = Math.hypot(dx, dy) || 1, wx = dx / L, wy = dy / L;
-      x.strokeStyle = f; x.fillStyle = f; x.lineWidth = (el.art === 'wand' ? 6 : 3) * u; x.setLineDash(el.diagonal ? [12 * u, 8 * u] : []);
-      x.beginPath(); x.moveTo(el.x1, el.y1); x.lineTo(el.x2, el.y2); x.stroke(); x.setLineDash([]);
-      if (el.art === 'mass') for (const sp of [spitze(el.x2, el.y2, wx, wy, 16 * u), spitze(el.x1, el.y1, -wx, -wy, 16 * u)]) { x.beginPath(); x.moveTo(sp[0][0], sp[0][1]); x.lineTo(sp[1][0], sp[1][1]); x.lineTo(sp[2][0], sp[2][1]); x.closePath(); x.fill(); }
-      const txt = fmt(el.mm), fs = 30 * u, mx = (el.x1 + el.x2) / 2, my = (el.y1 + el.y2) / 2;
+      const g = geo(el);
+      if (el.fest) { x.strokeStyle = '#6B7280'; x.lineWidth = 4 * u; strich(el.x1, el.y1, el.x2, el.y2); continue; }
+      const f = farbeVon(el);
+      x.strokeStyle = f; x.fillStyle = f;
+      if (g.ab) { x.lineWidth = 1.5 * u; strich(el.x1, el.y1, g.ax, g.ay); strich(el.x2, el.y2, g.bx, g.by); }
+      x.lineWidth = (el.art === 'wand' ? 6 : 3) * u; x.setLineDash(el.diagonal ? [12 * u, 8 * u] : []);
+      strich(g.ax, g.ay, g.bx, g.by); x.setLineDash([]);
+      if (el.art === 'mass') for (const sp of [spitze(g.bx, g.by, g.wx, g.wy, 16 * u), spitze(g.ax, g.ay, -g.wx, -g.wy, 16 * u)]) { x.beginPath(); x.moveTo(sp[0][0], sp[0][1]); x.lineTo(sp[1][0], sp[1][1]); x.lineTo(sp[2][0], sp[2][1]); x.closePath(); x.fill(); }
+      const txt = fmt(el.mm), fs = 30 * u, rr = fs * 0.55;
       x.font = '700 ' + fs + 'px Calibri, "Segoe UI", sans-serif'; x.textAlign = 'center';
       const tw = x.measureText(txt).width + fs * 0.7;
-      x.fillStyle = '#fff'; x.fillRect(mx - tw / 2, my - fs * 0.7, tw, fs * 1.4); x.lineWidth = 1.5 * u; x.strokeRect(mx - tw / 2, my - fs * 0.7, tw, fs * 1.4);
-      x.fillStyle = f; x.fillText(txt, mx, my);
+      x.fillStyle = '#fff'; x.fillRect(g.mx - tw / 2, g.my - fs * 0.7, tw, fs * 1.4); x.lineWidth = 1.5 * u; x.strokeRect(g.mx - tw / 2, g.my - fs * 0.7, tw, fs * 1.4);
+      x.fillStyle = f; x.fillText(txt, g.mx, g.my);
+      x.beginPath(); x.arc(g.mx - tw / 2 - rr * 0.8, g.my, rr, 0, Math.PI * 2); x.fill();
+      x.fillStyle = '#fff'; x.font = '700 ' + fs * 0.62 + 'px Calibri, "Segoe UI", sans-serif'; x.fillText(String(nr.get(el.id)), g.mx - tw / 2 - rr * 0.8, g.my);
     } else if (el.art === 'objekt') {
       const fs = 24 * u;
       x.fillStyle = 'rgba(31,95,168,.14)'; x.fillRect(el.x, el.y, el.w, el.h0); x.strokeStyle = '#1F5FA8'; x.lineWidth = 2.5 * u; x.strokeRect(el.x, el.y, el.w, el.h0);
@@ -485,17 +628,31 @@ async function seiteLeinwand(p, b, nr, anzahl) {
   x.fillStyle = '#1F1F1F'; schrift(24, false); x.fillText(b.name, W - R, R + 68);
   x.fillStyle = '#1A2B3C'; x.fillRect(R, R + 108, W - 2 * R, 4);
   // Blatt
-  const oben = R + 136, maxB = W - 2 * R, maxH = 1020, k = Math.min(maxB / b.bw, maxH / b.bh), bb = b.bw * k, bh = b.bh * k;
+  const oben = R + 136, maxB = W - 2 * R, maxH = 800, k = Math.min(maxB / b.bw, maxH / b.bh), bb = b.bw * k, bh = b.bh * k;
   const bild = await blattLeinwand(b, Math.round(bb));
   x.drawImage(bild, R + (maxB - bb) / 2, oben, bb, bh); x.strokeStyle = '#D5D9DE'; x.lineWidth = 2; x.strokeRect(R + (maxB - bb) / 2, oben, bb, bh);
-  let y = oben + bh + 40; const maxY = H - R - 50;
+  let y = oben + bh + 36; const maxY = H - R - 50;
+  const titel = (t) => { schrift(24, true); x.textAlign = 'left'; x.fillStyle = '#1A2B3C'; x.fillText(t, R, y); y += 32; schrift(21, false); x.fillStyle = '#1F1F1F'; };
   x.textAlign = 'left'; x.fillStyle = '#6B7280'; schrift(20, false);
   x.fillText('Alle Maße in mm. Rot: Maß · Blau gestrichelt: Diagonale · Schwarz: Wand', R, y); y += 40;
+  const liste = messListe(b);
+  if (liste.length) {
+    titel('Maßliste');
+    const zeilen = Math.min(Math.ceil(liste.length / 2), 10), sp = maxB / 2;
+    liste.slice(0, zeilen * 2).forEach((e, i) => {
+      const cx = R + (i >= zeilen ? sp : 0), cy = y + (i % zeilen) * 28;
+      x.textAlign = 'left'; x.fillText((i + 1) + '   ' + (e.name || artText(e)), cx, cy); x.textAlign = 'right'; x.fillText(fmt(e.mm) + ' mm', cx + sp - 40, cy);
+    });
+    y += zeilen * 28 + 6;
+    if (liste.length > zeilen * 2) { x.textAlign = 'left'; x.fillStyle = '#6B7280'; x.fillText('Weitere ' + (liste.length - zeilen * 2) + ' Maße stehen in der Excel-Liste.', R, y); y += 28; }
+    y += 12;
+  }
+  const pr = pruefung(b);
+  if (pr && y < maxY) { titel('Prüfung'); y = umbruch(x, pr.join('\n'), R, y, maxB, 28, maxY) + 12; }
   const objekte = b.elemente.filter((e) => e.art === 'objekt');
-  x.fillStyle = '#1F1F1F';
-  if (objekte.length) { schrift(24, true); x.fillStyle = '#1A2B3C'; x.fillText('Objekte', R, y); y += 32; schrift(22, false); x.fillStyle = '#1F1F1F'; y = umbruch(x, objekte.map(objektText).join(' · '), R, y, maxB, 30, maxY) + 14; }
+  if (objekte.length && y < maxY) { titel('Objekte'); y = umbruch(x, objekte.map(objektText).join(' · '), R, y, maxB, 28, maxY) + 12; }
   const notiz = [b.notiz, nr === 1 ? p.notiz : ''].filter(Boolean).join('\n');
-  if (notiz && y < maxY) { schrift(24, true); x.fillStyle = '#1A2B3C'; x.fillText('Notizen', R, y); y += 32; schrift(22, false); x.fillStyle = '#1F1F1F'; umbruch(x, notiz, R, y, maxB, 30, maxY); }
+  if (notiz && y < maxY) { titel('Notizen'); umbruch(x, notiz, R, y, maxB, 28, maxY); }
   // Fuß
   x.fillStyle = '#6B7280'; schrift(20, false); x.textAlign = 'left'; x.fillText('Erstellt am ' + tag(Date.now()), R, H - R + 10);
   x.textAlign = 'right'; x.fillText('Seite ' + nr + ' von ' + anzahl, W - R, H - R + 10);
@@ -533,10 +690,10 @@ async function pdfVon(p, blaetter) {
   return pdfAus(seiten);
 }
 
-// ---------- DXF ----------
+// ---------- DXF und Maßliste ----------
 function dxfVon(b) {
-  // Maßstab aus der ersten Linie mit Maß (mm je Blatt-Einheit). Bei Fotos nur Näherung, da perspektivisch.
-  const bezug = b.elemente.find((e) => istLinie(e) && e.mm && Math.hypot(e.x2 - e.x1, e.y2 - e.y1) > 0);
+  // Maßstab aus dem ersten Maß mit Wert (mm je Blatt-Einheit). Bei Fotos nur Näherung, da perspektivisch.
+  const bezug = b.elemente.find((e) => messbar(e) && e.mm && Math.hypot(e.x2 - e.x1, e.y2 - e.y1) > 0);
   const f = bezug ? bezug.mm / Math.hypot(bezug.x2 - bezug.x1, bezug.y2 - bezug.y1) : 1;
   const X = (v) => (v * f).toFixed(2), Y = (v) => ((b.bh - v) * f).toFixed(2), th = (28 * einheit(b) * f).toFixed(2);
   const sauber = (t) => String(t).replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/Ä/g, 'Ae').replace(/Ö/g, 'Oe').replace(/Ü/g, 'Ue').replace(/ß/g, 'ss').replace(/×/g, 'x').replace(/[^\x20-\x7E]/g, '?');
@@ -544,11 +701,26 @@ function dxfVon(b) {
   const linie = (lay, x1, y1, x2, y2) => { d += '0\nLINE\n8\n' + lay + '\n10\n' + X(x1) + '\n20\n' + Y(y1) + '\n30\n0\n11\n' + X(x2) + '\n21\n' + Y(y2) + '\n31\n0\n'; };
   const text = (lay, x, y, t) => { d += '0\nTEXT\n8\n' + lay + '\n10\n' + X(x) + '\n20\n' + Y(y) + '\n30\n0\n40\n' + th + '\n1\n' + sauber(t) + '\n'; };
   for (const el of b.elemente) {
-    if (istLinie(el)) { const lay = el.art === 'wand' ? 'WAND' : el.diagonal ? 'DIAGONALE' : 'MASS'; linie(lay, el.x1, el.y1, el.x2, el.y2); if (el.mm != null) text(lay + '_TEXT', (el.x1 + el.x2) / 2, (el.y1 + el.y2) / 2, fmt(el.mm)); }
-    else if (el.art === 'objekt') { const a = el.x, o = el.y, r = el.x + el.w, u = el.y + el.h0; linie('OBJEKT', a, o, r, o); linie('OBJEKT', r, o, r, u); linie('OBJEKT', r, u, a, u); linie('OBJEKT', a, u, a, o); text('OBJEKT_TEXT', a, u, objektText(el)); }
+    if (istLinie(el)) {
+      const g = geo(el), lay = el.fest ? 'HILFSLINIE' : el.art === 'wand' ? 'WAND' : el.diagonal ? 'DIAGONALE' : 'MASS';
+      linie(lay, g.ax, g.ay, g.bx, g.by);
+      if (g.ab) { linie(lay, el.x1, el.y1, g.ax, g.ay); linie(lay, el.x2, el.y2, g.bx, g.by); }
+      if (!el.fest && el.mm != null) text(lay + '_TEXT', g.mx, g.my, fmt(el.mm));
+    } else if (el.art === 'objekt') { const a = el.x, o = el.y, r = el.x + el.w, u = el.y + el.h0; linie('OBJEKT', a, o, r, o); linie('OBJEKT', r, o, r, u); linie('OBJEKT', r, u, a, u); linie('OBJEKT', a, u, a, o); text('OBJEKT_TEXT', a, u, objektText(el)); }
     else if (el.art === 'text') text('TEXT', el.x, el.y, el.text);
   }
   return new Blob([d + '0\nENDSEC\n0\nEOF\n'], { type: 'application/dxf' });
+}
+// Maßliste für Excel: Semikolon-getrennt, mit BOM, Dezimalkomma
+function csvVon(p, blaetter) {
+  const z = [['Projekt', 'Blatt', 'Nr', 'Bezeichnung', 'Art', 'Maß mm', 'Hinweis']];
+  for (const b of blaetter) {
+    messListe(b).forEach((e, i) => z.push([p.name, b.name, i + 1, e.name || '', artText(e), e.mm == null ? '' : String(e.mm).replace('.', ','), '']));
+    for (const o of b.elemente.filter((e) => e.art === 'objekt')) z.push([p.name, b.name, '', o.typ + (o.text ? ': ' + o.text : ''), 'Objekt', '', (o.b ? 'B ' + fmt(o.b) : '') + (o.b && o.h ? ' × ' : '') + (o.h ? 'H ' + fmt(o.h) : '')]);
+    for (const t of pruefung(b) || []) z.push([p.name, b.name, '', '', 'Prüfung', '', t]);
+    if (b.notiz) z.push([p.name, b.name, '', '', 'Notiz', '', b.notiz]);
+  }
+  return new Blob(['﻿' + z.map((r) => r.map((c) => '"' + String(c).replace(/"/g, '""') + '"').join(';')).join('\r\n')], { type: 'text/csv' });
 }
 
 // ---------- Datei ausgeben ----------
@@ -565,6 +737,8 @@ async function ausgabe(art, teilen) {
     if (art === 'pdf') await gibDatei(await pdfVon(p, [b]), dateiname(p.name + ' - ' + b.name) + '.pdf', teilen);
     else if (art === 'pdfProjekt') await gibDatei(await pdfVon(p, p.blaetter), dateiname(p.name) + '.pdf', teilen);
     else if (art === 'dxf') await gibDatei(dxfVon(b), dateiname(p.name + ' - ' + b.name) + '.dxf', teilen);
+    else if (art === 'csv') await gibDatei(csvVon(p, [b]), dateiname(p.name + ' - ' + b.name) + '.csv', teilen);
+    else if (art === 'csvProjekt') await gibDatei(csvVon(p, p.blaetter), dateiname(p.name) + '.csv', teilen);
     else if (art === 'jpg') { const c = await blattLeinwand(b, Math.max(b.bw, 1600)); await gibDatei(new Blob([jpegBytes(c)], { type: 'image/jpeg' }), dateiname(p.name + ' - ' + b.name) + '.jpg', teilen); }
     else if (art === 'sicherung') await gibDatei(new Blob([JSON.stringify({ zollstock: 1, projekt: p })], { type: 'application/json' }), dateiname(p.name) + '.zollstock.json', teilen);
   } catch (e) { toast('Ausgabe fehlgeschlagen: ' + e.message); }
@@ -572,37 +746,66 @@ async function ausgabe(art, teilen) {
 
 // ---------- Laser (Bosch GLM 50 C) ----------
 // Befehlsbytes aus philipptrenz/BOSCH-GLM-rangefinder (MIT), ketan/Bosch-GLM50C-Rangefinder (BSD-3), PointerEvent/bosch-plr-demo (MIT).
+// Test 29.11.2026 mit GLM 50 C (alt): BLE-Dienst 00005301…, Merkmal 00004301… (schreiben, anzeigen).
 const GLM_DIENST = '02a6c0d0-0451-4000-b000-fb3210111989', PLR_DIENST = '00005301-0000-0041-5253-534f46540000', BOSCH_DIENST = 0xfde8;
-const BEFEHL = { messenClassic: [0xC0, 0x40, 0x00, 0xEE], messenBle: [0xC0, 0x40, 0x01, 0x00, 0xFA], messenBle2: [0xC0, 0x56, 0x01, 0x00, 0x1E], autoSync: [0xC0, 0x55, 0x02, 0x01, 0x00, 0x1A] };
-const laser = { weg: null, geraet: null, schreib: [], port: null, leser: null, log: [] };
+const BEFEHL = { messenClassic: [0xC0, 0x40, 0x00, 0xEE], messenBle: [0xC0, 0x40, 0x01, 0x00, 0xFA], autoSync: [0xC0, 0x55, 0x02, 0x01, 0x00, 0x1A] };
+const laser = { weg: null, geraet: null, schreib: [], port: null, leser: null, log: [], gewollt: false, sucht: false };
 const hex = (bytes) => Array.from(bytes, (b) => b.toString(16).padStart(2, '0').toUpperCase()).join(' ');
 function llog(text) { laser.log.push('[' + new Date().toLocaleTimeString('de-DE') + '] ' + text); if (laser.log.length > 300) laser.log.shift(); const el = $('#llog'); if (el) { el.textContent = laser.log.join('\n'); el.scrollTop = el.scrollHeight; } }
-function laserStand(weg) { laser.weg = weg; if (dlg.hidden) { if (sicht.seite !== 'blatt') zeige(); else { const k = $('header [data-a=laser]'); if (k) k.textContent = 'Laser: ' + (weg ? 'an' : 'aus'); } } }
+function laserStand(weg) { laser.weg = weg; const k = $('header [data-a=laser] .punkt'); if (k) k.classList.toggle('an', !!weg); }
 function deute(bytes, weg) {
   const b = Array.from(bytes), dv = new DataView(Uint8Array.from(b).buffer);
   for (let i = 0; i + 11 <= b.length; i++) if (b[i] === 0xC0 && b[i + 1] === 0x55 && b[i + 2] === 0x10) { const m = dv.getFloat32(i + 7, true); if (m > 0 && m < 100) { llog('MESSWERT ' + (m * 1000).toFixed(1) + ' mm (Messtaste)'); neuerMesswert(m, weg); return; } }
   for (let i = 0; i + 6 <= b.length; i++) if (b[i] === 0x00 && b[i + 1] === 0x04) { const m = dv.getUint32(i + 2, true) * 0.05 / 1000; if (m > 0 && m < 100) { llog('MESSWERT ' + (m * 1000).toFixed(1) + ' mm (Auslösen)'); neuerMesswert(m, weg); return; } }
 }
+// Verbindung zu einem bekannten Gerät aufbauen: Dienste lesen, Meldungen einschalten, Messtaste freischalten
+async function bleAufbau(geraet) {
+  laser.geraet = geraet;
+  if (!geraet.zsHoert) { geraet.zsHoert = true; geraet.addEventListener('gattserverdisconnected', () => { llog('BLE: getrennt'); laserStand(null); if (laser.gewollt) bleWieder(0, 120); }); }
+  const server = await geraet.gatt.connect(), dienste = await server.getPrimaryServices();
+  laser.schreib = [];
+  for (const d of dienste) {
+    llog('BLE: Dienst ' + d.uuid);
+    let merkmale = []; try { merkmale = await d.getCharacteristics(); } catch (e) { llog('BLE:   Merkmale nicht lesbar: ' + e.message); }
+    for (const c of merkmale) {
+      const q = c.properties; llog('BLE:   Merkmal ' + c.uuid + ' (' + [q.read && 'lesen', q.write && 'schreiben', q.writeWithoutResponse && 'schreiben-ohne-Antwort', q.notify && 'melden', q.indicate && 'anzeigen'].filter(Boolean).join(', ') + ')');
+      if (q.notify || q.indicate) { try { await c.startNotifications(); c.addEventListener('characteristicvaluechanged', (ev) => { const by = new Uint8Array(ev.target.value.buffer); llog('BLE <- ' + hex(by)); deute(by, 'BLE'); }); } catch (e) { llog('BLE:   Meldungen nicht möglich: ' + e.message); } }
+      if ((d.uuid === GLM_DIENST || d.uuid === PLR_DIENST) && (q.write || q.writeWithoutResponse)) laser.schreib.push(c);
+    }
+  }
+  if (!laser.schreib.length) { llog('BLE: Kein Merkmal zum Schreiben gefunden. Dieser Weg geht mit dem Laser nicht.'); return false; }
+  await bleSende(BEFEHL.autoSync, 'Messtaste freischalten');
+  laser.gewollt = true; laserStand('ble'); llog('BLE: bereit. Messtaste am Laser drücken.');
+  return true;
+}
+// Nach Verbindungsverlust (Laser schaltet sich ab) alle 5 Sekunden neu versuchen, bis „Trennen“ gedrückt wird
+async function bleWieder(n, max) {
+  if (!laser.gewollt || !laser.geraet || laser.weg || laser.sucht) return;
+  if (n === 0) llog('BLE: warte auf den Laser …');
+  laser.sucht = true;
+  let ok = false;
+  try { ok = await bleAufbau(laser.geraet); } catch (e) { /* Laser noch aus */ }
+  laser.sucht = false;
+  if (ok) toast('Laser verbunden');
+  else if (n + 1 < max) setTimeout(() => bleWieder(n + 1, max), 5000);
+  else llog('BLE: Laser nicht gefunden. Bitte neu verbinden.');
+}
 async function bleVerbinden() {
   try {
     llog('BLE: Gerätesuche …');
-    laser.geraet = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: [GLM_DIENST, PLR_DIENST, BOSCH_DIENST, 'generic_access', 'device_information'] });
-    llog('BLE: gewählt "' + (laser.geraet.name || 'ohne Namen') + '"');
-    laser.geraet.addEventListener('gattserverdisconnected', () => { llog('BLE: getrennt'); laserStand(null); });
-    const server = await laser.geraet.gatt.connect(), dienste = await server.getPrimaryServices();
-    laser.schreib = [];
-    for (const d of dienste) {
-      llog('BLE: Dienst ' + d.uuid);
-      let merkmale = []; try { merkmale = await d.getCharacteristics(); } catch (e) { llog('BLE:   Merkmale nicht lesbar: ' + e.message); }
-      for (const c of merkmale) {
-        const q = c.properties; llog('BLE:   Merkmal ' + c.uuid + ' (' + [q.read && 'lesen', q.write && 'schreiben', q.writeWithoutResponse && 'schreiben-ohne-Antwort', q.notify && 'melden', q.indicate && 'anzeigen'].filter(Boolean).join(', ') + ')');
-        if (q.notify || q.indicate) { try { await c.startNotifications(); c.addEventListener('characteristicvaluechanged', (ev) => { const by = new Uint8Array(ev.target.value.buffer); llog('BLE <- ' + hex(by)); deute(by, 'BLE'); }); } catch (e) { llog('BLE:   Meldungen nicht möglich: ' + e.message); } }
-        if ((d.uuid === GLM_DIENST || d.uuid === PLR_DIENST) && (q.write || q.writeWithoutResponse)) laser.schreib.push(c);
-      }
-    }
-    if (laser.schreib.length) { await bleSende(BEFEHL.autoSync, 'Messtaste freischalten'); laserStand('ble'); llog('BLE: bereit. Messtaste am Laser drücken.'); }
-    else llog('BLE: Kein Merkmal zum Schreiben gefunden. Dieser Weg geht mit dem Laser nicht.');
+    const g = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: [GLM_DIENST, PLR_DIENST, BOSCH_DIENST, 'generic_access', 'device_information'] });
+    llog('BLE: gewählt "' + (g.name || 'ohne Namen') + '"');
+    await bleAufbau(g);
   } catch (e) { llog('BLE FEHLER: ' + e.name + ': ' + e.message); }
+}
+// Beim Start: schon freigegebenen Laser ohne Nachfrage wieder verbinden (nur wo der Browser das anbietet)
+async function bleStart() {
+  try {
+    if (!navigator.bluetooth || !navigator.bluetooth.getDevices) return;
+    const g = (await navigator.bluetooth.getDevices()).find((d) => /GLM|PLR|Bosch/i.test(d.name || ''));
+    if (!g) return;
+    llog('BLE: bekannter Laser "' + g.name + '"'); laser.geraet = g; laser.gewollt = true; bleWieder(0, 6);
+  } catch (e) { /* ohne automatische Verbindung */ }
 }
 async function bleSende(bytes, wozu) { for (const c of laser.schreib) { try { await c.writeValue(Uint8Array.from(bytes)); llog('BLE -> ' + hex(bytes) + ' (' + wozu + ')'); } catch (e) { llog('BLE Schreibfehler: ' + e.message); } } }
 async function serVerbinden() {
@@ -620,10 +823,12 @@ async function serVerbinden() {
 async function serSende(bytes, wozu) { try { const w = laser.port.writable.getWriter(); await w.write(Uint8Array.from(bytes)); w.releaseLock(); llog('SERIELL -> ' + hex(bytes) + ' (' + wozu + ')'); } catch (e) { llog('SERIELL Schreibfehler: ' + e.message); } }
 async function laserMessen() {
   if (laser.weg === 'ser') return serSende(BEFEHL.messenClassic, 'Messung auslösen');
-  // Test 29.11.2026 mit GLM 50 C (alt): C0 40 01 00 FA löst eine Messung aus, Antwort 00 04 + uint32 x 0,05 mm.
-  if (laser.weg === 'ble') await bleSende(BEFEHL.messenBle, 'Messung auslösen');
+  // C0 40 01 00 FA löst eine Messung aus, Antwort 00 04 + uint32 x 0,05 mm
+  if (laser.weg === 'ble') return bleSende(BEFEHL.messenBle, 'Messung auslösen');
+  toast('Der Laser ist nicht verbunden.');
 }
 async function laserTrennen() {
+  laser.gewollt = false;
   try { if (laser.geraet && laser.geraet.gatt.connected) laser.geraet.gatt.disconnect(); if (laser.leser) await laser.leser.cancel(); if (laser.port) { await laser.port.close(); laser.port = null; llog('SERIELL: getrennt'); } } catch (e) { llog('Trennfehler: ' + e.message); }
   laserStand(null);
 }
@@ -640,11 +845,13 @@ function laserDialog() {
 }
 
 // ---------- Aktionen ----------
+function neuesBlattBereit() { ed.sel = null; verlauf.zurueck = []; verlauf.vor = []; }
 const AKT = {
   dzu() { dialogZu(); zeige(); },
   laser: laserDialog, ble: bleVerbinden, ser: serVerbinden, lmess: laserMessen, ltrenn: laserTrennen,
   probe() { neuerMesswert(1.234, 'Probe'); llog('Probewert 1234 mm gesendet'); },
   async lkopie() { try { await navigator.clipboard.writeText(laser.log.join('\n')); toast('Protokoll kopiert'); } catch (e) { toast('Kopieren gesperrt. Bitte Text von Hand markieren.'); } },
+  async installiere() { if (!installFrage) return; installFrage.prompt(); try { await installFrage.userChoice; } catch (e) { /* abgebrochen */ } installFrage = null; zeige(); },
   async neuProjekt() { const n = await frage('Name des Projekts', 'Aufmaß ' + tag(Date.now())); if (!n) return; const p = { id: uid(), name: n, notiz: '', erstellt: Date.now(), blaetter: [], messwerte: [] }; S.projekte.unshift(p); sicht = { seite: 'projekt', pid: p.id, bid: null }; speichern(); zeige(); },
   oeffneProjekt(el) { sicht = { seite: 'projekt', pid: el.dataset.id, bid: null }; zeige(); },
   zurStart() { sicht = { seite: 'start', pid: null, bid: null }; zeige(); },
@@ -652,17 +859,23 @@ const AKT = {
   async loescheProjekt() { const p = projekt(); if (!(await bestaetige('Projekt „' + p.name + '“ mit allen Blättern löschen?'))) return; S.projekte = S.projekte.filter((x) => x !== p); speichern(); AKT.zurStart(); },
   kamera() { $('#fKamera').click(); },
   bildWahl() { $('#fBild').click(); },
-  neuPlan() { const p = projekt(), b = { id: uid(), name: 'Plan ' + (p.blaetter.length + 1), typ: 'plan', bild: null, bw: 2000, bh: 1400, notiz: '', elemente: [] }; p.blaetter.push(b); sicht.seite = 'blatt'; sicht.bid = b.id; ed.sel = null; ed.werkzeug = 'wand'; speichern(); zeige(); },
-  oeffneBlatt(el) { sicht.seite = 'blatt'; sicht.bid = el.dataset.id; ed.sel = null; ed.werkzeug = 'wahl'; zeige(); },
+  vorlagen() { dialog('<h2>Aufmaß aus Vorlage</h2><p class="klein">Die Vorlage enthält alle Pflichtmaße. Die App zeigt, was noch fehlt, und rechnet die Schiefe aus den Diagonalen.</p>' + Object.keys(VORLAGEN).map((k) => '<button data-a="vorlage" data-k="' + k + '" style="display:block;width:100%;text-align:left">' + VORLAGEN[k].name + '</button>').join('') + '<button class="zweit" data-a="dzu">Abbrechen</button>'); },
+  vorlage(el) { ausVorlage(el.dataset.k); },
+  neuPlan() { const p = projekt(), b = { id: uid(), name: 'Plan ' + (p.blaetter.length + 1), typ: 'plan', bild: null, bw: 2000, bh: 1400, notiz: '', elemente: [] }; p.blaetter.push(b); sicht.seite = 'blatt'; sicht.bid = b.id; neuesBlattBereit(); ed.werkzeug = 'wand'; speichern(); zeige(); },
+  oeffneBlatt(el) { sicht.seite = 'blatt'; sicht.bid = el.dataset.id; neuesBlattBereit(); ed.werkzeug = 'wahl'; zeige(); },
   zumProjekt() { sicht.seite = 'projekt'; sicht.bid = null; svg = null; zeige(); },
   werkzeug(el) { ed.werkzeug = el.dataset.w; for (const k of document.querySelectorAll('#werkzeug button')) k.classList.toggle('an', k === el); },
-  loesche() { const b = blatt(), p = projekt(); for (const m of p.messwerte) if (m.elementId === ed.sel) m.elementId = null; b.elemente = b.elemente.filter((x) => x.id !== ed.sel); ed.sel = null; male(); panel(); speichern(); },
+  rueck() { stelle(verlauf.zurueck, verlauf.vor); },
+  vor() { stelle(verlauf.vor, verlauf.zurueck); },
+  loesche() { merke(); const b = blatt(), p = projekt(); for (const m of p.messwerte) if (m.elementId === ed.sel) m.elementId = null; b.elemente = b.elemente.filter((x) => x.id !== ed.sel); ed.sel = null; male(); panel(); speichern(); },
   weiter() { const n = naechstesLeeres(gewaehlt()); if (n) { ed.sel = n.id; male(); panel(); } else toast('Alle Maße sind eingetragen.'); },
-  chip(el) { const z = gewaehlt(), m = projekt().messwerte.find((x) => x.id === el.dataset.id); if (!m) return; if (!istLinie(z)) { toast('Zuerst ein Maß oder eine Wand auswählen.'); return; } z.mm = m.mm; m.elementId = z.id; const n = naechstesLeeres(z); if (n) ed.sel = n.id; male(); panel(); speichern(); },
+  chip(el) { const z = gewaehlt(), m = projekt().messwerte.find((x) => x.id === el.dataset.id); if (!m) return; if (!messbar(z)) { toast('Zuerst ein Maß oder eine Wand auswählen.'); return; } merke(); z.mm = m.mm; m.elementId = z.id; const n = naechstesLeeres(z); if (n) ed.sel = n.id; male(); panel(); speichern(); },
   blattMenue() {
-    const b = blatt(), t = kannTeilen();
-    dialog('<h2>' + esc(b.name) + '</h2><b>Ausgabe</b><div><button data-a="aus" data-f="pdf">PDF</button><button data-a="aus" data-f="dxf">DXF</button><button data-a="aus" data-f="jpg">Bild</button></div>' +
+    const b = blatt(), t = kannTeilen(), l = messListe(b), pr = pruefung(b);
+    dialog('<h2>' + esc(b.name) + '</h2><b>Ausgabe</b><div><button data-a="aus" data-f="pdf">PDF</button><button data-a="aus" data-f="csv">Excel</button><button data-a="aus" data-f="dxf">DXF</button><button data-a="aus" data-f="jpg">Bild</button></div>' +
       (t ? '<label><input type="checkbox" id="mTeilen"> Teilen statt speichern</label>' : '') +
+      (pr ? '<h2>Prüfung</h2>' + pr.map((z) => '<div>' + esc(z) + '</div>').join('') : '') +
+      (l.length ? '<h2>Maßliste</h2><table class="ml">' + l.map((e, i) => '<tr><td>' + (i + 1) + '</td><td>' + esc(e.name || artText(e)) + '</td><td>' + fmt(e.mm) + ' mm</td></tr>').join('') + '</table>' : '') +
       '<h2>Notizen zum Blatt</h2><textarea id="bNotiz">' + esc(b.notiz) + '</textarea>' +
       '<div style="margin-top:10px"><button class="zweit" data-a="einpassen">Ansicht einpassen</button><button class="zweit" data-a="blattName">Umbenennen</button><button class="rot" data-a="loescheBlatt">Blatt löschen</button></div><button data-a="dzu">Schließen</button>');
   },
@@ -671,13 +884,16 @@ const AKT = {
   async blattName() { const b = blatt(), n = await frage('Blatt umbenennen', b.name); if (n) { b.name = n; speichern(); } zeige(); },
   async loescheBlatt() { const p = projekt(), b = blatt(); if (!(await bestaetige('Blatt „' + b.name + '“ löschen?'))) { zeige(); return; } p.blaetter = p.blaetter.filter((x) => x !== b); p.messwerte = p.messwerte.filter((m) => m.blattId !== b.id); speichern(); AKT.zumProjekt(); },
   pdfProjekt() { ausgabe('pdfProjekt', false); },
+  csvProjekt() { ausgabe('csvProjekt', false); },
   sichern() { ausgabe('sicherung', false); },
   ladeSicherung() { $('#fSicherung').click(); },
   einst() {
     dialog('<h2>Einstellungen</h2><p class="klein">Logo und Firmenname stehen im Kopf der PDF-Ausgabe.</p>' +
       (S.logo ? '<img src="' + S.logo + '" style="max-height:60px;max-width:100%;display:block;margin-bottom:8px">' : '') +
       '<button class="zweit" data-a="logoWahl">Logo wählen</button>' + (S.logo ? '<button class="rot" data-a="logoWeg">Logo entfernen</button>' : '') +
-      '<h2>Firmenname</h2><input id="eFirma" value="' + esc(S.firma) + '"><div style="margin-top:10px"><button data-a="dzu">Schließen</button></div>');
+      '<h2>Firmenname</h2><input id="eFirma" value="' + esc(S.firma) + '">' +
+      '<h2>Laser</h2><label><input type="checkbox" id="eTon"' + (S.ton === false ? '' : ' checked') + '> Ton und Vibration bei jedem Messwert</label>' +
+      '<div style="margin-top:10px"><button data-a="dzu">Schließen</button></div>');
   },
   logoWahl() { $('#fLogo').click(); },
   logoWeg() { S.logo = null; speichern(); AKT.einst(); },
@@ -691,13 +907,16 @@ $('#fSicherung').addEventListener('change', async (e) => {
   try { const d = JSON.parse(await f.text()); if (!d.zollstock || !d.projekt || !Array.isArray(d.projekt.blaetter)) throw new Error('falsches Format'); const p = d.projekt; p.id = uid(); p.messwerte = p.messwerte || []; S.projekte.unshift(p); speichern(); zeige(); toast('Projekt geladen'); }
   catch (x) { toast('Die Datei ist keine Zollstock-Sicherung.'); }
 });
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installFrage = e; if (sicht.seite === 'start' && dlg.hidden) zeige(); });
 
 // ---------- Start ----------
 (async () => {
   try { await DB.oeffne(); const alt = await DB.lies(); if (alt && Array.isArray(alt.projekte)) S = alt; } catch (e) { speicherOk = false; }
   zeige();
+  bleStart();
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => { /* ohne Offline-Betrieb */ });
 })();
-window.Zollstock = { get S() { return S; }, neuerMesswert, pdfVon, dxfVon, ed, sicht };
+window.Zollstock = { get S() { return S; }, neuerMesswert, pdfVon, dxfVon, csvVon, pruefung, ed, sicht, verlauf };
 </script>
 </body>
 </html>
