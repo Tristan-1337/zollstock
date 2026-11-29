@@ -355,14 +355,14 @@ function panel() {
   if (!el) {
     const l = messListe(b), offen = l.filter((e) => e.mm == null), pr = pruefung(b);
     const stand = !l.length ? 'Werkzeug unten wählen und auf dem Blatt ziehen. Zwei Finger: verschieben und vergrößern.'
-      : offen.length ? 'Offen: ' + offen.length + ' von ' + l.length + ' – ' + offen.slice(0, 4).map((e) => e.name || 'Nr. ' + (l.indexOf(e) + 1)).join(', ') + (offen.length > 4 ? ' …' : '')
+      : offen.length ? 'Der nächste Laserwert geht auf Nr. ' + (l.indexOf(offen[0]) + 1) + (offen[0].name ? ' ' + offen[0].name : '') + '. Offen: ' + offen.length + ' von ' + l.length + ' – ' + offen.slice(0, 4).map((e) => e.name || 'Nr. ' + (l.indexOf(e) + 1)).join(', ') + (offen.length > 4 ? ' …' : '')
       : 'Alle ' + l.length + ' Maße sind eingetragen.';
     p.innerHTML = '<div class="klein" style="padding:4px 2px">' + esc(stand) + (pr ? '<br>' + esc(pr[pr.length - 1]) : '') + '</div>' + chipZeile;
     return;
   }
   if (el.fest) p.innerHTML = '<div class="pz"><span class="klein">Hilfslinie der Vorlage</span><button class="rot" data-a="loesche">Löschen</button></div>';
   else if (istLinie(el)) {
-    p.innerHTML = '<div class="pz"><input id="pMm" inputmode="decimal" placeholder="Maß" value="' + (el.mm ?? '') + '"><span>mm</span><input id="pName" placeholder="Bezeichnung" value="' + esc(el.name || '') + '">' +
+    p.innerHTML = '<div class="pz"><b>Nr. ' + (messListe(b).indexOf(el) + 1) + '</b><input id="pMm" inputmode="decimal" placeholder="Maß" value="' + (el.mm ?? '') + '"><span>mm</span><input id="pName" placeholder="Bezeichnung" value="' + esc(el.name || '') + '">' +
       (el.art === 'mass' ? '<label><input type="checkbox" id="pDia"' + (el.diagonal ? ' checked' : '') + '> Diagonale</label>' : '') +
       '<button class="zweit" data-a="weiter">Nächstes ›</button><button class="rot" data-a="loesche">Löschen</button></div>' + chipZeile;
   } else if (el.art === 'objekt') {
@@ -379,6 +379,7 @@ document.addEventListener('input', (e) => {
   if (id === 'bNotiz' && blatt()) { blatt().notiz = e.target.value; speichern(); return; }
   if (id === 'eFirma') { S.firma = e.target.value; speichern(); return; }
   if (id === 'eTon') { S.ton = e.target.checked; speichern(); return; }
+  if (id === 'eAnsage') { S.ansage = e.target.checked; speichern(); return; }
   if (!el || !['pMm', 'pName', 'pDia', 'pText', 'pTyp', 'pB', 'pH'].includes(id)) return;
   if (!ed.eingabe) { merke(); ed.eingabe = true; }
   if (id === 'pMm') el.mm = zahl(e.target.value);
@@ -520,6 +521,20 @@ function signal() {
     o.connect(g); g.connect(ton.destination); o.start(); o.stop(ton.currentTime + 0.16);
   } catch (e) { /* ohne Ton */ }
 }
+// Ansage: nennt den Wert und das nächste Maß, damit man beim Messen nicht aufs Gerät sehen muss
+function sage(text) {
+  if (S.ansage === false || !window.speechSynthesis) return;
+  try { speechSynthesis.cancel(); const a = new SpeechSynthesisUtterance(text); a.lang = 'de-DE'; a.rate = 1.1; speechSynthesis.speak(a); } catch (e) { /* ohne Ansage */ }
+}
+// Bildschirm anlassen, solange der Laser verbunden ist
+let wach = null;
+async function bleibWach() {
+  try {
+    if (!laser.weg) { if (wach) { await wach.release(); wach = null; } return; }
+    if (navigator.wakeLock && !wach && document.visibilityState === 'visible') { wach = await navigator.wakeLock.request('screen'); wach.addEventListener('release', () => { wach = null; }); }
+  } catch (e) { /* Bildschirmsperre bleibt wie eingestellt */ }
+}
+document.addEventListener('visibilitychange', bleibWach);
 function neuerMesswert(meter, quelle) {
   const mm = Math.round(meter * 10000) / 10, jetzt = Date.now();
   if (mm === letzterWert.mm && jetzt - letzterWert.zeit < 800) return; // derselbe Wert über zwei Kanäle
@@ -531,9 +546,14 @@ function neuerMesswert(meter, quelle) {
   const mw = { id: uid(), mm, zeit: jetzt, quelle, blattId: sicht.bid, elementId: null };
   p.messwerte.push(mw);
   if (sicht.seite === 'blatt') {
-    const el = gewaehlt();
-    if (messbar(el)) { el.mm = mm; mw.elementId = el.id; const n = naechstesLeeres(el); if (n) ed.sel = n.id; toast(fmt(mm) + ' mm eingetragen' + (el.name ? ': ' + el.name : '')); }
-    else toast(fmt(mm) + ' mm – als offener Wert abgelegt');
+    // Messreihe: Der Wert geht auf das gewählte Maß, sonst auf das nächste leere. Danach springt die Auswahl weiter.
+    let el = gewaehlt(); if (!messbar(el)) el = naechstesLeeres(null);
+    if (el) {
+      const l = messListe(blatt()); el.mm = mm; mw.elementId = el.id;
+      const n = naechstesLeeres(el); ed.sel = n ? n.id : null;
+      toast(fmt(mm) + ' mm eingetragen: ' + (el.name || 'Nr. ' + (l.indexOf(el) + 1)));
+      sage(fmt(mm) + (n ? '. Weiter: ' + (n.name || 'Maß ' + (l.indexOf(n) + 1)) : '. Alle Maße eingetragen.'));
+    } else { toast(fmt(mm) + ' mm – kein freies Maß, als offener Wert abgelegt'); sage(fmt(mm) + '. Kein freies Maß.'); }
     male(); panel();
   } else { toast('Messwert ' + fmt(mm) + ' mm'); if (dlg.hidden) zeige(); }
   speichern();
@@ -752,7 +772,7 @@ const BEFEHL = { messenClassic: [0xC0, 0x40, 0x00, 0xEE], messenBle: [0xC0, 0x40
 const laser = { weg: null, geraet: null, schreib: [], port: null, leser: null, log: [], gewollt: false, sucht: false };
 const hex = (bytes) => Array.from(bytes, (b) => b.toString(16).padStart(2, '0').toUpperCase()).join(' ');
 function llog(text) { laser.log.push('[' + new Date().toLocaleTimeString('de-DE') + '] ' + text); if (laser.log.length > 300) laser.log.shift(); const el = $('#llog'); if (el) { el.textContent = laser.log.join('\n'); el.scrollTop = el.scrollHeight; } }
-function laserStand(weg) { laser.weg = weg; const k = $('header [data-a=laser] .punkt'); if (k) k.classList.toggle('an', !!weg); }
+function laserStand(weg) { laser.weg = weg; bleibWach(); const k = $('header [data-a=laser] .punkt'); if (k) k.classList.toggle('an', !!weg); }
 function deute(bytes, weg) {
   const b = Array.from(bytes), dv = new DataView(Uint8Array.from(b).buffer);
   for (let i = 0; i + 11 <= b.length; i++) if (b[i] === 0xC0 && b[i + 1] === 0x55 && b[i + 2] === 0x10) { const m = dv.getFloat32(i + 7, true); if (m > 0 && m < 100) { llog('MESSWERT ' + (m * 1000).toFixed(1) + ' mm (Messtaste)'); neuerMesswert(m, weg); return; } }
@@ -892,7 +912,8 @@ const AKT = {
       (S.logo ? '<img src="' + S.logo + '" style="max-height:60px;max-width:100%;display:block;margin-bottom:8px">' : '') +
       '<button class="zweit" data-a="logoWahl">Logo wählen</button>' + (S.logo ? '<button class="rot" data-a="logoWeg">Logo entfernen</button>' : '') +
       '<h2>Firmenname</h2><input id="eFirma" value="' + esc(S.firma) + '">' +
-      '<h2>Laser</h2><label><input type="checkbox" id="eTon"' + (S.ton === false ? '' : ' checked') + '> Ton und Vibration bei jedem Messwert</label>' +
+      '<h2>Laser</h2><label><input type="checkbox" id="eTon"' + (S.ton === false ? '' : ' checked') + '> Ton und Vibration bei jedem Messwert</label><br>' +
+      '<label><input type="checkbox" id="eAnsage"' + (S.ansage === false ? '' : ' checked') + '> Ansage: Wert und nächstes Maß vorlesen</label>' +
       '<div style="margin-top:10px"><button data-a="dzu">Schließen</button></div>');
   },
   logoWahl() { $('#fLogo').click(); },
